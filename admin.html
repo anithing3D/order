@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>상품 관리자</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#F5F6F8;--card:#fff;--line:#E3E5EA;--text:#111;--sub:#6B7280;--accent:#111;--blue:#0057FF;--red:#E5303A;--green:#16A34A;
+ --font:-apple-system,'Apple SD Gothic Neo','Noto Sans KR',sans-serif}
+body{font-family:var(--font);background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased;min-height:100vh}
+button{font-family:var(--font);cursor:pointer}
+input,select,textarea{font-family:var(--font);font-size:14px;color:var(--text)}
+.hide{display:none!important}
+
+/* 로그인 */
+.login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.login-box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:32px 28px;width:100%;max-width:360px}
+.login-box h1{font-size:20px;font-weight:900;margin-bottom:6px}
+.login-box p{font-size:13px;color:var(--sub);margin-bottom:20px}
+
+/* 공통 */
+.inp{width:100%;padding:11px 13px;border:1.5px solid var(--line);border-radius:10px;background:#fff;outline:none;transition:.15s}
+.inp:focus{border-color:var(--blue)}
+textarea.inp{resize:vertical;line-height:1.6;min-height:90px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:11px 18px;border:none;border-radius:10px;font-size:14px;font-weight:800;background:#111;color:#fff;transition:.15s}
+.btn:hover{opacity:.88}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.light{background:#fff;color:var(--text);border:1.5px solid var(--line)}
+.btn.blue{background:var(--blue)}
+.btn.danger{background:#fff;color:var(--red);border:1.5px solid #F5C2C5}
+.btn.sm{padding:7px 12px;font-size:12.5px;border-radius:8px}
+.lbl{display:block;font-size:12.5px;font-weight:800;color:#374151;margin-bottom:6px}
+.lbl small{font-weight:600;color:var(--sub)}
+.field{margin-bottom:14px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.hint{font-size:12px;color:var(--sub);margin-top:5px;line-height:1.5}
+.err{color:var(--red);font-size:13px;font-weight:700;margin-top:10px;min-height:18px}
+
+/* 상단바 */
+.topbar{position:sticky;top:0;z-index:20;background:#111;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 18px;height:56px}
+.topbar b{font-size:15px;font-weight:900;letter-spacing:.3px}
+.store-tabs{display:flex;gap:4px;margin-left:14px}
+.store-tab{background:none;border:none;color:rgba(255,255,255,.6);font-size:13px;font-weight:700;padding:7px 13px;border-radius:18px}
+.store-tab.on{background:rgba(255,255,255,.14);color:#fff}
+.topbar .right{display:flex;gap:8px;align-items:center}
+.topbar *{white-space:nowrap}
+@media(max-width:640px){.topbar{padding:0 10px}.topbar b{display:none}.store-tabs{margin-left:0}.store-tab{padding:7px 10px;font-size:12.5px}.topbar .btn{padding:7px 10px;font-size:12px}}
+.topbar .btn{background:rgba(255,255,255,.12);padding:7px 13px;font-size:12.5px}
+.wrap{max-width:980px;margin:0 auto;padding:20px 16px 120px}
+
+/* 목록 */
+.list-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:10px;flex-wrap:wrap}
+.list-head h2{font-size:18px;font-weight:900}
+.pcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;gap:14px;align-items:center;margin-bottom:10px}
+.pthumb{width:78px;height:78px;border-radius:10px;background:#EEF0F3;flex-shrink:0;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#B6BBC4;font-size:11px;font-weight:700}
+.pthumb img{width:100%;height:100%;object-fit:cover}
+.pinfo{flex:1;min-width:0}
+.pname{font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pmeta{font-size:12.5px;color:var(--sub);margin-top:3px}
+.pid{display:inline-block;font-size:11px;font-weight:800;background:#EEF0F3;color:#4B5563;padding:2px 7px;border-radius:6px;margin-right:6px}
+.tag{display:inline-block;font-size:11px;font-weight:800;padding:2px 8px;border-radius:10px;margin-left:4px}
+.tag.on{background:#DCFCE7;color:#15803D}.tag.off{background:#F3F4F6;color:#6B7280}.tag.so{background:#FEE2E2;color:#B91C1C}
+.pact{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:640px){.pcard{flex-wrap:wrap}.pact{width:100%;justify-content:flex-start}}
+
+/* 편집 */
+.sec{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
+.sec h3{font-size:15px;font-weight:900;margin-bottom:4px}
+.sec .sd{font-size:12.5px;color:var(--sub);margin-bottom:14px;line-height:1.5}
+.imgrow{display:flex;gap:10px;flex-wrap:wrap}
+.im{position:relative;width:104px;height:104px;border-radius:10px;overflow:hidden;background:#EEF0F3;border:1.5px solid var(--line)}
+.im img{width:100%;height:100%;object-fit:cover;display:block}
+.im .x{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;border:none;background:rgba(0,0,0,.65);color:#fff;font-size:12px;line-height:1}
+.im .mv{position:absolute;bottom:4px;left:4px;display:flex;gap:3px}
+.im .mv button{width:22px;height:22px;border-radius:6px;border:none;background:rgba(255,255,255,.9);font-size:11px;font-weight:800}
+.im.main{border-color:var(--blue)}
+.add-im{width:104px;height:104px;border-radius:10px;border:2px dashed #C7CBD4;background:#fff;color:#6B7280;font-size:12px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.add-im:hover{border-color:var(--blue);color:var(--blue)}
+.add-im span{font-size:22px;line-height:1}
+.opt{border:1.5px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:#FAFAFB}
+.opt-top{display:grid;grid-template-columns:1.2fr 110px 1fr;gap:10px;margin-bottom:8px}
+.opt-bot{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.opt-bot label{font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px}
+@media(max-width:640px){.opt-top{grid-template-columns:1fr}.row3{grid-template-columns:1fr}}
+.blk{border:1.5px solid var(--line);border-radius:12px;margin-bottom:10px;background:#fff;overflow:hidden}
+.blk-h{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:#F3F4F6;font-size:12.5px;font-weight:800}
+.blk-h .ctl{display:flex;gap:5px}
+.blk-h .ctl button{width:28px;height:28px;border-radius:7px;border:1px solid var(--line);background:#fff;font-size:12px;font-weight:800}
+.blk-b{padding:10px}
+.blk-b img{display:block;width:100%;max-height:420px;object-fit:contain;background:#fafafa;border-radius:8px}
+.savebar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center;z-index:30}
+.savebar .btn{min-width:140px}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%) translateY(30px);opacity:0;background:#111;color:#fff;padding:12px 22px;border-radius:12px;font-size:14px;font-weight:700;transition:.25s;z-index:99;pointer-events:none;max-width:92vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.progress{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:80;display:flex;align-items:center;justify-content:center}
+.progress div{background:#fff;border-radius:14px;padding:22px 28px;font-size:14px;font-weight:800;text-align:center;line-height:1.7}
+.empty{text-align:center;color:var(--sub);padding:50px 10px;font-size:14px}
+.setup{background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.7;color:#78350F;margin-bottom:14px}
+</style>
+</head>
+<body>
+
+<!-- 로그인 -->
+<div class="login-wrap" id="v-login">
+  <div class="login-box">
+    <h1>상품 관리자</h1>
+    <p>관리자 비밀번호를 입력해주세요.</p>
+    <input class="inp" id="pw" type="password" placeholder="비밀번호" autocomplete="current-password">
+    <button class="btn" style="width:100%;margin-top:12px" id="login-btn">로그인</button>
+    <div class="err" id="login-err"></div>
+  </div>
+</div>
+
+<!-- 앱 -->
+<div id="v-app" class="hide">
+  <div class="topbar">
+    <div style="display:flex;align-items:center">
+      <b>상품 관리자</b>
+      <div class="store-tabs">
+        <button class="store-tab on" data-store="anithing">ANITHING 3D</button>
+        <button class="store-tab" data-store="gram">그래미마켓</button>
+      </div>
+    </div>
+    <div class="right"><button class="btn" id="logout">로그아웃</button></div>
+  </div>
+
+  <!-- 목록 -->
+  <div class="wrap" id="v-list">
+    <div class="list-head">
+      <h2 id="list-title">상품 목록</h2>
+      <div style="display:flex;gap:8px"><button class="btn light sm" id="reload">새로고침</button><button class="btn blue" id="new-btn">+ 새 상품 등록</button></div>
+    </div>
+    <div id="plist"><div class="empty">불러오는 중...</div></div>
+  </div>
+
+  <!-- 편집 -->
+  <div class="wrap hide" id="v-edit">
+    <div class="list-head">
+      <h2 id="edit-title">새 상품 등록</h2>
+      <button class="btn light sm" id="back-btn">← 목록으로</button>
+    </div>
+
+    <div class="sec">
+      <h3>기본 정보</h3><div class="sd">쇼핑몰 상품 카드와 상품 페이지 윗부분에 표시돼요.</div>
+      <div class="field"><label class="lbl">상품명 *</label><input class="inp" id="f-name" placeholder="예: 테슬라 모델Y 센터콘솔 트레이"></div>
+      <div class="row2">
+        <div class="field"><label class="lbl">부제 <small>(상품명 아래 한 줄 소개)</small></label><input class="inp" id="f-sub" placeholder="예: 모델Y 전용 · 맞춤 제작"></div>
+        <div class="field"><label class="lbl">뱃지 <small>(예: BEST, NEW)</small></label><input class="inp" id="f-badge" placeholder="비워두면 표시 안 함"></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label class="lbl">가격(원) *</label><input class="inp" id="f-price" type="number" inputmode="numeric" min="0" placeholder="5500"></div>
+        <div class="field"><label class="lbl">재고 *</label><input class="inp" id="f-stock" type="number" inputmode="numeric" min="0" placeholder="0이면 품절 표시"></div>
+        <div class="field"><label class="lbl">판매 상태</label><select class="inp" id="f-status"><option value="판매중">판매중 (쇼핑몰에 표시)</option><option value="숨김">숨김 (쇼핑몰에 안 보임)</option></select></div>
+      </div>
+      <div class="field" style="margin-bottom:0"><label class="lbl">짧은 설명</label><textarea class="inp" id="f-desc" placeholder="상품 카드와 페이지에 표시되는 설명"></textarea></div>
+    </div>
+
+    <div class="sec">
+      <h3>구매 전 확인해 주세요</h3><div class="sd">한 줄에 하나씩 적으세요. 상품 페이지의 확인 박스에 점(•)으로 표시돼요.</div>
+      <textarea class="inp" id="f-notes" placeholder="주문 후 제작 2~3주 소요&#10;색상 변경 불가"></textarea>
+    </div>
+
+    <div class="sec">
+      <h3>대표 이미지</h3><div class="sd">상품 목록 카드와 상품 페이지 첫 번째 사진이에요. 정사각형(1:1)이 가장 예뻐요.</div>
+      <div class="imgrow" id="main-img"></div>
+    </div>
+
+    <div class="sec">
+      <h3>추가 사진 <small style="font-weight:600;color:var(--sub)">(최대 8장)</small></h3><div class="sd">상품 페이지 사진 갤러리에 작은 사진으로 이어서 표시돼요.</div>
+      <div class="imgrow" id="gal-img"></div>
+    </div>
+
+    <div class="sec">
+      <h3>옵션</h3><div class="sd">색상, 사이즈처럼 고객이 고르는 항목이에요. 선택형은 선택지를 쉼표(,)로 구분해서 적으세요.</div>
+      <div id="opts"></div>
+      <button class="btn light sm" id="add-opt">+ 옵션 추가</button>
+    </div>
+
+    <div class="sec">
+      <h3>상세 페이지</h3>
+      <div class="sd">이미지를 위에서 아래로 이어붙여 보여줘요. 이미지 여러 장을 한 번에 올릴 수 있고, 너무 긴 이미지는 자동으로 나눠서 올라가요. 순서는 ▲▼로 바꿔요.</div>
+      <div id="blocks"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn blue sm" id="add-blk-img">+ 이미지 올리기 (여러 장)</button>
+        <button class="btn light sm" id="add-blk-title">+ 제목</button>
+        <button class="btn light sm" id="add-blk-text">+ 글</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="savebar hide" id="savebar">
+    <button class="btn light" id="cancel-btn">취소</button>
+    <button class="btn blue" id="save-btn">저장하기</button>
+  </div>
+</div>
+
+<input type="file" id="file-in" accept="image/*" multiple class="hide">
+<div class="toast" id="toast"></div>
+<div class="progress hide" id="progress"><div id="progress-msg">업로드 중...</div></div>
+
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbwBaLZErWAqIuJPdo0LgLwLPflANVHZW_dwbj0R6CiSCFOdHFoXA2Vn7iPA67mfQRkm/exec';
+const SHOP_URL = { anithing: 'https://anithing3d.github.io/order/', gram: 'https://teslagramshop.netlify.app/' };
+const MAX_W = 1600, SLICE_H = 2400;
+
+let pw = '', store = 'anithing', products = [], cur = null; // cur: 편집 중 상품
+let dirtyOptions = false, dirtyDetail = false;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2800);}
+function busy(msg){ $('progress').classList.toggle('hide', !msg); if(msg) $('progress-msg').innerHTML = msg; }
+
+async function api(body){
+  const r = await fetch(API, { method:'POST', body: JSON.stringify(Object.assign({ action:'admin', pw, store }, body)) });
+  return r.json();
+}
+
+/* ───── 로그인 ───── */
+async function tryLogin(p, silent){
+  pw = p;
+  $('login-btn').disabled = true;
+  try{
+    const d = await api({ op:'login' });
+    if(d.success){ try{sessionStorage.setItem('adm_pw', p);}catch(e){} showApp(); return; }
+    if(!silent) $('login-err').textContent = d.message || '로그인 실패';
+    try{sessionStorage.removeItem('adm_pw');}catch(e){}
+  }catch(e){ if(!silent) $('login-err').textContent = '서버에 연결하지 못했어요. 잠시 후 다시 시도해주세요.'; }
+  finally{ $('login-btn').disabled = false; }
+}
+$('login-btn').onclick = () => { $('login-err').textContent=''; tryLogin($('pw').value, false); };
+$('pw').addEventListener('keydown', e => { if(e.key==='Enter') $('login-btn').click(); });
+$('logout').onclick = () => { try{sessionStorage.removeItem('adm_pw');}catch(e){} location.reload(); };
+
+function showApp(){ $('v-login').classList.add('hide'); $('v-app').classList.remove('hide'); loadList(); }
+
+document.querySelectorAll('.store-tab').forEach(b => b.onclick = () => {
+  if (!$('v-edit').classList.contains('hide') && !confirm('저장하지 않은 내용은 사라져요. 가게를 바꿀까요?')) return;
+  store = b.dataset.store;
+  document.querySelectorAll('.store-tab').forEach(x => x.classList.toggle('on', x === b));
+  showList(); loadList();
+});
+
+/* ───── 목록 ───── */
+function showList(){ $('v-edit').classList.add('hide'); $('savebar').classList.add('hide'); $('v-list').classList.remove('hide'); window.scrollTo(0,0); }
+
+async function loadList(){
+  $('list-title').textContent = (store==='gram'?'그래미마켓':'ANITHING 3D') + ' 상품 목록';
+  $('plist').innerHTML = '<div class="empty">불러오는 중...</div>';
+  try{
+    const d = await api({ op:'list' });
+    if(!d.success){ $('plist').innerHTML = '<div class="setup">'+esc(d.message||'불러오지 못했어요')+'</div>'; return; }
+    products = d.products;
+    renderList();
+  }catch(e){ $('plist').innerHTML = '<div class="empty">서버에 연결하지 못했어요.</div>'; }
+}
+
+function renderList(){
+  if(!products.length){ $('plist').innerHTML = '<div class="empty">등록된 상품이 없어요. 오른쪽 위 “새 상품 등록”을 눌러보세요.</div>'; return; }
+  $('plist').innerHTML = products.map(p => {
+    const so = p.status==='판매중' && p.stock===0;
+    const tag = p.status!=='판매중' ? '<span class="tag off">숨김</span>' : so ? '<span class="tag so">품절</span>' : '<span class="tag on">판매중</span>';
+    return `<div class="pcard">
+      <div class="pthumb">${p.image?`<img src="${esc(p.image)}" alt="" loading="lazy">`:'No img'}</div>
+      <div class="pinfo">
+        <div class="pname">${esc(p.name)}</div>
+        <div class="pmeta"><span class="pid">${esc(p.id)}</span>${Number(p.price).toLocaleString()}원 · 재고 ${p.stock}개 ${tag}</div>
+      </div>
+      <div class="pact">
+        <button class="btn light sm" data-a="edit" data-id="${esc(p.id)}">수정</button>
+        <button class="btn light sm" data-a="toggle" data-id="${esc(p.id)}">${p.status==='판매중'?'숨기기':'판매 시작'}</button>
+        <button class="btn light sm" data-a="soldout" data-id="${esc(p.id)}">품절 처리</button>
+        <button class="btn light sm" data-a="view" data-id="${esc(p.id)}">쇼핑몰에서 보기</button>
+        <button class="btn danger sm" data-a="del" data-id="${esc(p.id)}">삭제</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+$('plist').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-a]'); if(!b) return;
+  const p = products.find(x => x.id === b.dataset.id); if(!p) return;
+  const a = b.dataset.a;
+  if(a==='edit') return openEditor(p);
+  if(a==='view') return window.open(SHOP_URL[store] + '#/p/' + encodeURIComponent(p.id), '_blank');
+  if(a==='toggle'){
+    busy('변경 중...');
+    const d = await api({ op:'setStatus', id:p.id, status: p.status==='판매중'?'숨김':'판매중' }).catch(()=>null);
+    busy(''); if(d&&d.success){ toast('변경했어요'); loadList(); } else toast((d&&d.message)||'변경 실패');
+  }
+  if(a==='soldout'){
+    if(!confirm('“'+p.name+'”을(를) 품절 처리할까요? (재고 0)')) return;
+    busy('변경 중...');
+    const d = await api({ op:'setStatus', id:p.id, stock:0 }).catch(()=>null);
+    busy(''); if(d&&d.success){ toast('품절 처리했어요'); loadList(); } else toast((d&&d.message)||'변경 실패');
+  }
+  if(a==='del'){
+    if(!confirm('“'+p.name+'”을(를) 삭제할까요?\n시트에서 상품과 옵션, 상세 정보가 지워지고 되돌릴 수 없어요.\n(그냥 숨기려면 “숨기기”를 쓰세요)')) return;
+    busy('삭제 중...');
+    const d = await api({ op:'delete', id:p.id }).catch(()=>null);
+    busy(''); if(d&&d.success){ toast('삭제했어요'); loadList(); } else toast((d&&d.message)||'삭제 실패');
+  }
+});
+$('reload').onclick = loadList;
+$('new-btn').onclick = () => openEditor(null);
+
+/* ───── 편집 ───── */
+function newImg(url, preview){ return { url, preview: preview || url }; }
+
+function openEditor(p){
+  dirtyOptions = false; dirtyDetail = false;
+  cur = p ? {
+    id: p.id, name: p.name, subtitle: p.subtitle, badge: p.badge, price: p.price, stock: p.stock, status: p.status === '판매중' ? '판매중' : '숨김',
+    desc: p.desc, notes: p.notes.slice(), image: p.image ? newImg(p.image) : null,
+    gallery: p.gallery.map(u => newImg(u)),
+    options: p.options.map(o => Object.assign({}, o)),
+    detail: p.detail.map(b => ({ type: b.type, text: b.text, preview: b.type==='이미지'? b.text : '' })),
+  } : { id:'', name:'', subtitle:'', badge:'', price:'', stock:'', status:'판매중', desc:'', notes:[], image:null, gallery:[], options:[], detail:[] };
+
+  $('edit-title').textContent = p ? '상품 수정 · ' + p.id : '새 상품 등록';
+  $('f-name').value = cur.name; $('f-sub').value = cur.subtitle; $('f-badge').value = cur.badge;
+  $('f-price').value = cur.price; $('f-stock').value = cur.stock; $('f-status').value = cur.status;
+  $('f-desc').value = cur.desc; $('f-notes').value = cur.notes.join('\n');
+  renderMain(); renderGallery(); renderOpts(); renderBlocks();
+  $('v-list').classList.add('hide'); $('v-edit').classList.remove('hide'); $('savebar').classList.remove('hide');
+  window.scrollTo(0,0);
+}
+function closeEditor(){ if(confirm('저장하지 않은 내용은 사라져요. 나갈까요?')) showList(); }
+$('back-btn').onclick = closeEditor; $('cancel-btn').onclick = closeEditor;
+
+/* 이미지 처리 */
+function loadBitmap(file){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file); const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); res(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('이미지를 읽을 수 없어요: ' + file.name)); };
+    img.src = url;
+  });
+}
+function canvasToB64(cv){
+  return new Promise(res => cv.toBlob(b => { const fr = new FileReader(); fr.onload = () => res({ b64: String(fr.result).split(',')[1], preview: fr.result }); fr.readAsDataURL(b); }, 'image/jpeg', 0.86));
+}
+// 파일 → (너비 제한, 필요하면 세로로 잘라서) JPEG 조각 목록
+async function processFile(file, split){
+  if(file.type === 'image/gif' && !split){ // 움직이는 gif는 그대로
+    const fr = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(file); });
+    return [{ b64: String(fr).split(',')[1], preview: fr, mime:'image/gif' }];
+  }
+  const img = await loadBitmap(file);
+  const scale = Math.min(1, MAX_W / img.naturalWidth);
+  const W = Math.round(img.naturalWidth * scale), H = Math.round(img.naturalHeight * scale);
+  const pieces = [];
+  const sliceH = split ? SLICE_H : H;
+  for(let y = 0; y < H; y += sliceH){
+    const h = Math.min(sliceH, H - y);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = h;
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0,0,W,h);
+    cx.drawImage(img, 0, y / scale, img.naturalWidth, h / scale, 0, 0, W, h);
+    const o = await canvasToB64(cv); o.mime = 'image/jpeg'; pieces.push(o);
+  }
+  return pieces;
+}
+async function uploadPiece(piece){
+  const d = await api({ op:'upload', mime: piece.mime, data: piece.b64 });
+  if(!d.success) throw new Error(d.message || '업로드 실패');
+  return d.url;
+}
+// files → [{url, preview}]
+async function uploadFiles(files, split){
+  const out = []; const list = Array.from(files);
+  for(let i = 0; i < list.length; i++){
+    busy('이미지 올리는 중... (' + (i+1) + ' / ' + list.length + ')<br><span style="font-weight:600;color:#6B7280;font-size:12px">창을 닫지 말고 기다려주세요</span>');
+    const pieces = await processFile(list[i], split);
+    for(const pc of pieces){ out.push(newImg(await uploadPiece(pc), pc.preview)); }
+  }
+  return out;
+}
+function pickFiles(multiple){
+  return new Promise(res => {
+    const f = $('file-in'); f.value = ''; f.multiple = !!multiple;
+    f.onchange = () => res(Array.from(f.files)); f.click();
+  });
+}
+
+/* 대표/갤러리 */
+function imgBox(im, extra){ return `<div class="im ${extra||''}"><img src="${esc(im.preview)}" alt="">`; }
+function renderMain(){
+  $('main-img').innerHTML = cur.image
+    ? `<div class="im main"><img src="${esc(cur.image.preview)}" alt=""><button class="x" data-a="main-del">✕</button></div>`
+    : `<button class="add-im" data-a="main-add"><span>+</span>대표 사진</button>`;
+}
+function renderGallery(){
+  $('gal-img').innerHTML = cur.gallery.map((im,i) => `<div class="im"><img src="${esc(im.preview)}" alt="">
+      <button class="x" data-a="gal-del" data-i="${i}">✕</button>
+      <div class="mv"><button data-a="gal-left" data-i="${i}">◀</button><button data-a="gal-right" data-i="${i}">▶</button></div></div>`).join('')
+    + (cur.gallery.length < 8 ? `<button class="add-im" data-a="gal-add"><span>+</span>사진 추가</button>` : '');
+}
+$('main-img').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if(!b) return;
+  if(b.dataset.a === 'main-del'){ cur.image = null; renderMain(); }
+  if(b.dataset.a === 'main-add'){
+    const fs = await pickFiles(false); if(!fs.length) return;
+    try{ const r = await uploadFiles([fs[0]], false); cur.image = r[0]; renderMain(); }catch(err){ toast(err.message); } finally{ busy(''); }
+  }
+});
+$('gal-img').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if(!b) return;
+  const i = Number(b.dataset.i), a = b.dataset.a;
+  if(a === 'gal-del'){ cur.gallery.splice(i,1); renderGallery(); }
+  if(a === 'gal-left' && i > 0){ [cur.gallery[i-1], cur.gallery[i]] = [cur.gallery[i], cur.gallery[i-1]]; renderGallery(); }
+  if(a === 'gal-right' && i < cur.gallery.length-1){ [cur.gallery[i+1], cur.gallery[i]] = [cur.gallery[i], cur.gallery[i+1]]; renderGallery(); }
+  if(a === 'gal-add'){
+    const fs = await pickFiles(true); if(!fs.length) return;
+    const room = 8 - cur.gallery.length;
+    if(fs.length > room) toast('최대 8장까지라 ' + room + '장만 올렸어요');
+    try{ const r = await uploadFiles(fs.slice(0, room), false); cur.gallery.push(...r); renderGallery(); }catch(err){ toast(err.message); } finally{ busy(''); }
+  }
+});
+
+/* 옵션 */
+function renderOpts(){
+  $('opts').innerHTML = cur.options.map((o,i) => `<div class="opt">
+    <div class="opt-top">
+      <input class="inp" data-f="label" data-i="${i}" value="${esc(o.label)}" placeholder="옵션 이름 (예: 색상)">
+      <select class="inp" data-f="type" data-i="${i}">
+        <option value="select"${o.type==='select'?' selected':''}>선택형</option>
+        <option value="text"${o.type==='text'?' selected':''}>글자 입력</option>
+        <option value="url"${o.type==='url'?' selected':''}>링크 입력</option></select>
+      <input class="inp" data-f="${o.type==='select'?'choices':'hint'}" data-i="${i}" value="${esc(o.type==='select'?o.choices:o.hint)}"
+        placeholder="${o.type==='select'?'선택지: 블랙, 화이트, 레드':'입력칸 안내 문구'}">
+    </div>
+    <div class="opt-bot"><label><input type="checkbox" data-f="required" data-i="${i}"${o.required?' checked':''}> 필수 선택</label>
+      <button class="btn danger sm" data-a="opt-del" data-i="${i}">옵션 삭제</button></div></div>`).join('')
+    || '<div class="hint" style="margin-bottom:10px">옵션이 없어요. 고객이 고를 항목이 없으면 비워두세요.</div>';
+}
+$('opts').addEventListener('input', e => {
+  const t = e.target, i = Number(t.dataset.i), f = t.dataset.f; if(f === undefined) return;
+  dirtyOptions = true;
+  cur.options[i][f] = t.type === 'checkbox' ? t.checked : t.value;
+});
+$('opts').addEventListener('change', e => { if(e.target.dataset.f === 'type'){ cur.options[Number(e.target.dataset.i)].type = e.target.value; renderOpts(); } });
+$('opts').addEventListener('click', e => {
+  const b = e.target.closest('button[data-a="opt-del"]'); if(!b) return;
+  cur.options.splice(Number(b.dataset.i), 1); dirtyOptions = true; renderOpts();
+});
+$('add-opt').onclick = () => { cur.options.push({ key:'', label:'', type:'select', choices:'', required:true, hint:'' }); dirtyOptions = true; renderOpts(); };
+
+/* 상세 블록 */
+function renderBlocks(){
+  $('blocks').innerHTML = cur.detail.map((b,i) => {
+    const head = `<div class="blk-h"><span>${i+1}. ${b.type}</span><div class="ctl">
+      <button data-a="up" data-i="${i}">▲</button><button data-a="down" data-i="${i}">▼</button><button data-a="del" data-i="${i}">✕</button></div></div>`;
+    let body;
+    if(b.type === '이미지') body = `<img src="${esc(b.preview || b.text)}" alt="">`;
+    else if(b.type === '제목') body = `<input class="inp" data-i="${i}" value="${esc(b.text)}" placeholder="큰 제목">`;
+    else body = `<textarea class="inp" data-i="${i}" placeholder="설명 글">${esc(b.text)}</textarea>`;
+    return `<div class="blk">${head}<div class="blk-b">${body}</div></div>`;
+  }).join('') || '<div class="hint" style="margin-bottom:10px">아직 상세 내용이 없어요. 아래 버튼으로 이미지를 올려보세요.</div>';
+}
+$('blocks').addEventListener('input', e => { const i = e.target.dataset.i; if(i === undefined) return; cur.detail[Number(i)].text = e.target.value; dirtyDetail = true; });
+$('blocks').addEventListener('click', e => {
+  const b = e.target.closest('button[data-a]'); if(!b) return;
+  const i = Number(b.dataset.i), a = b.dataset.a, d = cur.detail;
+  if(a === 'up' && i > 0) [d[i-1], d[i]] = [d[i], d[i-1]];
+  if(a === 'down' && i < d.length-1) [d[i+1], d[i]] = [d[i], d[i+1]];
+  if(a === 'del') d.splice(i,1);
+  dirtyDetail = true; renderBlocks();
+});
+$('add-blk-title').onclick = () => { cur.detail.push({ type:'제목', text:'' }); dirtyDetail = true; renderBlocks(); };
+$('add-blk-text').onclick  = () => { cur.detail.push({ type:'텍스트', text:'' }); dirtyDetail = true; renderBlocks(); };
+$('add-blk-img').onclick = async () => {
+  const fs = await pickFiles(true); if(!fs.length) return;
+  try{
+    const r = await uploadFiles(fs, true);
+    r.forEach(im => cur.detail.push({ type:'이미지', text: im.url, preview: im.preview }));
+    dirtyDetail = true; renderBlocks(); toast(r.length + '장 추가했어요');
+  }catch(err){ toast(err.message); } finally{ busy(''); }
+};
+
+/* 저장 */
+$('save-btn').onclick = async () => {
+  const name = $('f-name').value.trim();
+  if(!name){ toast('상품명을 입력해주세요'); $('f-name').focus(); return; }
+  const price = $('f-price').value, stock = $('f-stock').value;
+  if(price === '' || Number(price) < 0){ toast('가격을 입력해주세요'); $('f-price').focus(); return; }
+  if(stock === '' || Number(stock) < 0){ toast('재고를 입력해주세요 (품절이면 0)'); $('f-stock').focus(); return; }
+  for(const o of cur.options){ if(o.label.trim() && o.type === 'select' && !String(o.choices||'').split(',').some(s => s.trim())){ toast('“'+o.label+'” 옵션의 선택지를 입력해주세요'); return; } }
+
+  const product = {
+    id: cur.id, name, subtitle: $('f-sub').value.trim(), badge: $('f-badge').value.trim(),
+    price: Number(price), stock: Number(stock), status: $('f-status').value, desc: $('f-desc').value.trim(),
+    notes: $('f-notes').value.split('\n').map(s => s.trim()).filter(Boolean),
+    image: cur.image ? cur.image.url : '', gallery: cur.gallery.map(g => g.url),
+  };
+  // 새 상품이거나 값을 바꿨을 때만 옵션/상세를 보냄 (안 바꾸면 시트의 기존 값 유지)
+  if(!cur.id || dirtyOptions) product.options = cur.options.filter(o => o.label.trim());
+  if(!cur.id || dirtyDetail)  product.detail = cur.detail.filter(b => String(b.text||'').trim()).map(b => ({ type: b.type, text: b.text }));
+
+  busy('저장 중...'); $('save-btn').disabled = true;
+  try{
+    const d = await api({ op:'save', product });
+    if(!d.success){ toast(d.message || '저장 실패'); return; }
+    toast((d.isNew ? '등록했어요 · ' : '저장했어요 · ') + d.id);
+    showList(); loadList();
+  }catch(e){ toast('네트워크 오류. 잠시 후 다시 시도해주세요'); }
+  finally{ busy(''); $('save-btn').disabled = false; }
+};
+
+/* 시작 */
+(function(){
+  let saved = ''; try{ saved = sessionStorage.getItem('adm_pw') || ''; }catch(e){}
+  if(saved) tryLogin(saved, true);
+})();
+</script>
+</body>
+</html>

@@ -84,7 +84,15 @@ textarea.inp{resize:vertical;line-height:1.6;min-height:90px}
 .opt-top{display:grid;grid-template-columns:1.2fr 110px 1fr;gap:10px;margin-bottom:8px}
 .opt-bot{display:flex;gap:10px;align-items:center;justify-content:space-between}
 .opt-bot label{font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px}
-@media(max-width:640px){.opt-top{grid-template-columns:1fr}.row3{grid-template-columns:1fr}}
+.rule{display:grid;grid-template-columns:1.5fr 80px 1fr auto;gap:8px;align-items:center;margin-bottom:8px}
+.rule .unit{font-size:13px;font-weight:700;color:var(--sub)}
+.pv{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+.pv th,.pv td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right}
+.pv th:first-child,.pv td:first-child{text-align:left}
+.pv th{font-weight:800;color:var(--sub);font-size:12px}
+.pv .save{color:var(--blue);font-weight:800}
+.rwarn{font-size:12.5px;color:var(--red);font-weight:700;margin-top:8px;line-height:1.5}
+@media(max-width:640px){.opt-top{grid-template-columns:1fr}.row3{grid-template-columns:1fr}.rule{grid-template-columns:1fr 1fr}.rule .unit{grid-column:1/2}}
 .blk{border:1.5px solid var(--line);border-radius:12px;margin-bottom:10px;background:#fff;overflow:hidden}
 .blk-h{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:#F3F4F6;font-size:12.5px;font-weight:800}
 .blk-h .ctl{display:flex;gap:5px}
@@ -159,6 +167,15 @@ textarea.inp{resize:vertical;line-height:1.6;min-height:90px}
     </div>
 
     <div class="sec">
+      <h3>수량별 가격 <small style="font-weight:600;color:var(--sub)">(묶음 할인 · 선택)</small></h3>
+      <div class="sd">비워두면 개수에 상관없이 위 가격 × 개수예요. 규칙을 넣으면 상품 페이지에 안내가 표시되고, 주문 금액에 자동 반영돼요.<br>
+        <b>묶음</b>: “2개 = 10,000원”이면 2개마다 10,000원이고 남는 1개는 개당 가격이에요. <b>개당 가격</b>: “3개 이상 = 5,000원”이면 3개부터 모두 개당 5,000원이에요.</div>
+      <div id="rules"></div>
+      <button class="btn light sm" id="add-rule" type="button">+ 규칙 추가</button>
+      <div id="rule-preview"></div>
+    </div>
+
+    <div class="sec">
       <h3>구매 전 확인해 주세요</h3><div class="sd">한 줄에 하나씩 적으세요. 상품 페이지의 확인 박스에 점(•)으로 표시돼요.</div>
       <textarea class="inp" id="f-notes" placeholder="주문 후 제작 2~3주 소요&#10;색상 변경 불가"></textarea>
     </div>
@@ -203,6 +220,52 @@ textarea.inp{resize:vertical;line-height:1.6;min-height:90px}
 
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbwBaLZErWAqIuJPdo0LgLwLPflANVHZW_dwbj0R6CiSCFOdHFoXA2Vn7iPA67mfQRkm/exec';
+
+/* ── 수량 가격 규칙 (쇼핑몰·서버·관리자 공통 / 세 파일의 이 블록은 똑같아야 합니다) ──
+   한 줄에 규칙 하나:
+     2개=10000      → 2개를 묶어 10,000원 (묶음 반복 적용, 남는 수량은 개당 가격)
+     3개이상=5000   → 3개 이상이면 개당 5,000원                                   */
+function parsePriceRules(str) {
+  var bundles = [], tiers = [];
+  String(str == null ? '' : str).split(/\r?\n|;/).forEach(function (line) {
+    var m = line.replace(/,/g, '').match(/^\s*(\d+)\s*개?\s*(이상|\+)?\s*[=:：]\s*(\d+)\s*원?\s*$/);
+    if (!m) return;
+    var n = parseInt(m[1], 10), v = parseInt(m[3], 10);
+    if (!(n >= 2) || !(v > 0)) return;
+    if (m[2]) tiers.push([n, v]); else bundles.push([n, v]);
+  });
+  return { bundles: bundles, tiers: tiers };
+}
+function serializePriceRules(str) {
+  var r = parsePriceRules(str);
+  var byN = function (a, b) { return a[0] - b[0]; };
+  return r.bundles.sort(byN).map(function (b) { return b[0] + '개=' + b[1]; })
+    .concat(r.tiers.sort(byN).map(function (t) { return t[0] + '개이상=' + t[1]; })).join('\n');
+}
+function calcQtyPrice(unit, ruleStr, qty) {
+  qty = Math.floor(Number(qty) || 0); unit = Number(unit) || 0;
+  if (qty <= 0) return 0;
+  var r = parsePriceRules(ruleStr);
+  var u = unit, best = 0;
+  r.tiers.forEach(function (t) { if (qty >= t[0] && t[0] >= best) { u = t[1]; best = t[0]; } });
+  var total;
+  if (!r.bundles.length || qty > 100000) {
+    total = u * qty;
+  } else {
+    var f = [0];
+    for (var k = 1; k <= qty; k++) {
+      var c = f[k - 1] + u;
+      for (var b = 0; b < r.bundles.length; b++) {
+        var n = r.bundles[b][0];
+        if (n <= k) { var v = f[k - n] + r.bundles[b][1]; if (v < c) c = v; }
+      }
+      f[k] = c;
+    }
+    total = f[qty];
+  }
+  return Math.min(total, unit * qty);
+}
+
 const SHOP_URL = { anithing: 'https://anithing3d.github.io/order/', gram: 'https://teslagramshop.netlify.app/' };
 const MAX_W = 1600, SLICE_H = 2400;
 
@@ -318,13 +381,14 @@ function openEditor(p){
     gallery: p.gallery.map(u => newImg(u)),
     options: p.options.map(o => Object.assign({}, o)),
     detail: p.detail.map(b => ({ type: b.type, text: b.text, preview: b.type==='이미지'? b.text : '' })),
-  } : { id:'', name:'', subtitle:'', badge:'', price:'', stock:'', status:'판매중', desc:'', notes:[], image:null, gallery:[], options:[], detail:[] };
+    rules: rulesFromString(p.pricing),
+  } : { id:'', name:'', subtitle:'', badge:'', price:'', stock:'', status:'판매중', desc:'', notes:[], image:null, gallery:[], options:[], detail:[], rules:[] };
 
   $('edit-title').textContent = p ? '상품 수정 · ' + p.id : '새 상품 등록';
   $('f-name').value = cur.name; $('f-sub').value = cur.subtitle; $('f-badge').value = cur.badge;
   $('f-price').value = cur.price; $('f-stock').value = cur.stock; $('f-status').value = cur.status;
   $('f-desc').value = cur.desc; $('f-notes').value = cur.notes.join('\n');
-  renderMain(); renderGallery(); renderOpts(); renderBlocks();
+  renderMain(); renderGallery(); renderOpts(); renderBlocks(); renderRules();
   $('v-list').classList.add('hide'); $('v-edit').classList.remove('hide'); $('savebar').classList.remove('hide');
   window.scrollTo(0,0);
 }
@@ -448,6 +512,54 @@ $('opts').addEventListener('click', e => {
 });
 $('add-opt').onclick = () => { cur.options.push({ key:'', label:'', type:'select', choices:'', required:true, hint:'' }); dirtyOptions = true; renderOpts(); };
 
+/* 수량별 가격 편집기 */
+function rulesFromString(str){
+  const r = parsePriceRules(str);
+  return r.bundles.map(b => ({ kind:'bundle', n:b[0], v:b[1] })).concat(r.tiers.map(t => ({ kind:'tier', n:t[0], v:t[1] })));
+}
+function rulesToString(rules){
+  return rules.filter(r => Number(r.n) >= 2 && Number(r.v) > 0)
+    .map(r => Math.floor(r.n) + (r.kind === 'tier' ? '개이상=' : '개=') + Math.floor(r.v)).join('\n');
+}
+function renderRules(){
+  $('rules').innerHTML = cur.rules.map((r,i) => `<div class="rule">
+    <select class="inp" data-f="kind" data-i="${i}">
+      <option value="bundle"${r.kind==='bundle'?' selected':''}>N개 묶음 = 총 가격</option>
+      <option value="tier"${r.kind==='tier'?' selected':''}>N개 이상 = 개당 가격</option></select>
+    <input class="inp" type="number" inputmode="numeric" min="2" data-f="n" data-i="${i}" value="${esc(r.n)}" placeholder="개수">
+    <input class="inp" type="number" inputmode="numeric" min="1" data-f="v" data-i="${i}" value="${esc(r.v)}" placeholder="${r.kind==='tier'?'개당 가격(원)':'총 가격(원)'}">
+    <button class="btn danger sm" type="button" data-a="rule-del" data-i="${i}">삭제</button></div>`).join('');
+  renderRulePreview();
+}
+function renderRulePreview(){
+  const unit = Number($('f-price').value) || 0;
+  const rs = rulesToString(cur.rules);
+  if(!rs){ $('rule-preview').innerHTML = ''; return; }
+  const rows = [1,2,3,4,5,6].map(q => {
+    const c = calcQtyPrice(unit, rs, q), g = unit * q;
+    return `<tr><td>${q}개</td><td>${g.toLocaleString()}원</td><td><b>${c.toLocaleString()}원</b></td><td class="save">${g>c ? '−'+(g-c).toLocaleString()+'원' : ''}</td></tr>`;
+  }).join('');
+  const warns = [];
+  cur.rules.forEach(r => {
+    const n = Number(r.n), v = Number(r.v); if(!(n >= 2) || !(v > 0)) return;
+    if(r.kind === 'bundle' && unit && v >= n * unit) warns.push(n + '개 묶음 가격이 개당 가격 × ' + n + '개 이상이라 할인이 안 돼요.');
+    if(r.kind === 'tier' && unit && v >= unit) warns.push(n + '개 이상 개당 가격이 기본 가격 이상이라 할인이 안 돼요.');
+  });
+  $('rule-preview').innerHTML = `<table class="pv"><tr><th>수량</th><th>할인 전</th><th>할인 후</th><th>할인액</th></tr>${rows}</table>`
+    + warns.map(w => `<div class="rwarn">⚠ ${esc(w)}</div>`).join('');
+}
+$('rules').addEventListener('input', e => {
+  const t = e.target, i = Number(t.dataset.i), f = t.dataset.f; if(f === undefined || f === 'kind') return;
+  cur.rules[i][f] = t.value; renderRulePreview();
+});
+$('rules').addEventListener('change', e => { if(e.target.dataset.f === 'kind'){ cur.rules[Number(e.target.dataset.i)].kind = e.target.value; renderRules(); } });
+$('rules').addEventListener('click', e => {
+  const b = e.target.closest('button[data-a="rule-del"]'); if(!b) return;
+  cur.rules.splice(Number(b.dataset.i), 1); renderRules();
+});
+$('add-rule').onclick = () => { cur.rules.push({ kind:'bundle', n:2, v:'' }); renderRules(); };
+$('f-price').addEventListener('input', renderRulePreview);
+
 /* 상세 블록 */
 function renderBlocks(){
   $('blocks').innerHTML = cur.detail.map((b,i) => {
@@ -487,12 +599,14 @@ $('save-btn').onclick = async () => {
   const price = $('f-price').value, stock = $('f-stock').value;
   if(price === '' || Number(price) < 0){ toast('가격을 입력해주세요'); $('f-price').focus(); return; }
   if(stock === '' || Number(stock) < 0){ toast('재고를 입력해주세요 (품절이면 0)'); $('f-stock').focus(); return; }
+  for(const r of cur.rules){ const n = Number(r.n), v = Number(r.v); if(r.n === '' && r.v === '') continue; if(!(n >= 2) || n !== Math.floor(n) || !(v > 0) || v !== Math.floor(v)){ toast('수량별 가격: 개수는 2 이상, 가격은 1원 이상의 정수로 입력해주세요'); return; } }
   for(const o of cur.options){ if(o.label.trim() && o.type === 'select' && !String(o.choices||'').split(',').some(s => s.trim())){ toast('“'+o.label+'” 옵션의 선택지를 입력해주세요'); return; } }
 
   const product = {
     id: cur.id, name, subtitle: $('f-sub').value.trim(), badge: $('f-badge').value.trim(),
     price: Number(price), stock: Number(stock), status: $('f-status').value, desc: $('f-desc').value.trim(),
     notes: $('f-notes').value.split('\n').map(s => s.trim()).filter(Boolean),
+    pricing: rulesToString(cur.rules),
     image: cur.image ? cur.image.url : '', gallery: cur.gallery.map(g => g.url),
   };
   // 새 상품이거나 값을 바꿨을 때만 옵션/상세를 보냄 (안 바꾸면 시트의 기존 값 유지)

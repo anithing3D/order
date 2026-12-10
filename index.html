@@ -267,6 +267,8 @@
       border-left: 1px solid var(--gray-200); border-right: 1px solid var(--gray-200);
       height: 42px; display: flex; align-items: center; justify-content: center;
     }
+    .pdp-bundle { margin: -6px 0 16px; padding: 10px 12px; background: var(--accent-soft); color: var(--accent); border-radius: 10px; font-size: 13px; font-weight: 800; line-height: 1.5; }
+    .pdp-save { font-size: 12px; font-weight: 800; color: var(--accent); margin-top: 4px; min-height: 16px; }
     .pdp-total {
       display: flex; align-items: baseline; justify-content: space-between;
       padding: 16px 0; border-top: 2px solid var(--black); margin-top: 4px;
@@ -580,6 +582,7 @@
       <div class="order-summary" id="order-summary">
         <div class="os-title">주문 상품</div>
         <div id="summary-items"></div>
+        <div class="os-shipping" id="summary-disc-row" style="display:none;color:var(--accent)"><span>수량 할인</span><span id="summary-disc">0원</span></div>
         <div class="os-shipping"><span>배송비</span><span id="summary-shipping">무료</span></div>
         <div class="os-total"><span>최종 결제금액</span><span id="summary-total">0원</span></div>
       </div>
@@ -774,6 +777,7 @@
     <div class="cart-items" id="cart-items"></div>
     <div class="cart-footer">
       <div class="c-row"><span>상품금액</span><span id="c-sub">0원</span></div>
+      <div class="c-row" id="c-disc-row" style="display:none;color:var(--accent)"><span>수량 할인</span><span id="c-disc">0원</span></div>
       <div class="c-row"><span>배송비</span><span id="c-ship">무료</span></div>
       <div class="c-row total"><span>합계</span><span id="c-total">0원</span></div>
       <button class="btn btn-black" style="width:100%" onclick="goOrder()">주문하기</button>
@@ -799,6 +803,75 @@ const API = 'https://script.google.com/macros/s/AKfycbwBaLZErWAqIuJPdo0LgLwLPflA
 const STORE = 'anithing';
 const SHOP_NAME = 'ANITHING 3D';
 const SHIP_FEE = 4000;
+
+/* ── 수량 가격 규칙 (쇼핑몰·서버·관리자 공통 / 세 파일의 이 블록은 똑같아야 합니다) ──
+   한 줄에 규칙 하나:
+     2개=10000      → 2개를 묶어 10,000원 (묶음 반복 적용, 남는 수량은 개당 가격)
+     3개이상=5000   → 3개 이상이면 개당 5,000원                                   */
+function parsePriceRules(str) {
+  var bundles = [], tiers = [];
+  String(str == null ? '' : str).split(/\r?\n|;/).forEach(function (line) {
+    var m = line.replace(/,/g, '').match(/^\s*(\d+)\s*개?\s*(이상|\+)?\s*[=:：]\s*(\d+)\s*원?\s*$/);
+    if (!m) return;
+    var n = parseInt(m[1], 10), v = parseInt(m[3], 10);
+    if (!(n >= 2) || !(v > 0)) return;
+    if (m[2]) tiers.push([n, v]); else bundles.push([n, v]);
+  });
+  return { bundles: bundles, tiers: tiers };
+}
+function serializePriceRules(str) {
+  var r = parsePriceRules(str);
+  var byN = function (a, b) { return a[0] - b[0]; };
+  return r.bundles.sort(byN).map(function (b) { return b[0] + '개=' + b[1]; })
+    .concat(r.tiers.sort(byN).map(function (t) { return t[0] + '개이상=' + t[1]; })).join('\n');
+}
+function calcQtyPrice(unit, ruleStr, qty) {
+  qty = Math.floor(Number(qty) || 0); unit = Number(unit) || 0;
+  if (qty <= 0) return 0;
+  var r = parsePriceRules(ruleStr);
+  var u = unit, best = 0;
+  r.tiers.forEach(function (t) { if (qty >= t[0] && t[0] >= best) { u = t[1]; best = t[0]; } });
+  var total;
+  if (!r.bundles.length || qty > 100000) {
+    total = u * qty;
+  } else {
+    var f = [0];
+    for (var k = 1; k <= qty; k++) {
+      var c = f[k - 1] + u;
+      for (var b = 0; b < r.bundles.length; b++) {
+        var n = r.bundles[b][0];
+        if (n <= k) { var v = f[k - n] + r.bundles[b][1]; if (v < c) c = v; }
+      }
+      f[k] = c;
+    }
+    total = f[qty];
+  }
+  return Math.min(total, unit * qty);
+}
+
+function describePriceRules(ruleStr) {
+  const r = parsePriceRules(ruleStr);
+  return r.bundles.sort((a, b) => a[0] - b[0]).map(b => `${b[0]}개 구매 시 ${won(b[1])}`)
+    .concat(r.tiers.sort((a, b) => a[0] - b[0]).map(t => `${t[0]}개 이상 개당 ${won(t[1])}`));
+}
+// 장바구니 금액 계산 — 같은 상품은 옵션이 달라도 수량을 합쳐서 계산
+function cartPricing() {
+  const groups = {};
+  cart.forEach(i => {
+    const k = String(i.id);
+    if (!groups[k]) groups[k] = { qty: 0, unit: Number(i.price) || 0 };
+    groups[k].qty += Number(i.qty) || 0;
+  });
+  let gross = 0, sub = 0;
+  Object.keys(groups).forEach(k => {
+    const g = groups[k], p = products.find(x => String(x.id) === k);
+    const unit = p ? Number(p['가격']) : g.unit;
+    gross += unit * g.qty;
+    sub += calcQtyPrice(unit, p ? p['수량가격'] : '', g.qty);
+  });
+  const ship = cart.length ? SHIP_FEE : 0;
+  return { gross: gross, discount: gross - sub, sub: sub, ship: ship, total: cart.length ? sub + ship : 0 };
+}
 const CART_KEY = 'cart-' + STORE;
 const HOME_TITLE = 'ANITHING 3D — 맞춤 제작 주문';
 
@@ -880,6 +953,7 @@ async function loadProducts() {
     if (!d.success) throw new Error();
     products = d.products || [];
     productsLoaded = true;
+    syncCartPrices();
     renderProducts();
   } catch (e) {
     productsFailed = true;
@@ -887,6 +961,20 @@ async function loadProducts() {
       '<div class="loading-wrap" style="grid-column:1/-1">상품을 불러오지 못했습니다. 새로고침 해주세요.</div>';
   }
   route();
+}
+
+// 장바구니 단가를 최신 시트 가격에 맞춤 (가격이 바뀌었을 수 있음)
+function syncCartPrices() {
+  cart.forEach(i => { const p = products.find(x => String(x.id) === String(i.id)); if (p) i.price = Number(p['가격']); });
+  updateCart();
+  if (curView === 'order') updateSummary();
+}
+async function refreshProducts() {
+  try {
+    const r = await fetch(API + '?action=products&store=' + STORE);
+    const d = await r.json();
+    if (d.success) { products = d.products || []; productsLoaded = true; syncCartPrices(); renderProducts(); }
+  } catch (e) {}
 }
 
 function cardHtml(p) {
@@ -988,6 +1076,7 @@ function pdpHtml(p) {
         <div class="pdp-price">${won(p['가격'])}</div>
         <div class="pdp-stock${low ? ' low' : ''}">${soldOut ? '품절' : low ? `잔여 ${stock}개` : `재고 ${stock}개`}</div>
       </div>
+      ${describePriceRules(p['수량가격']).length ? `<div class="pdp-bundle">🏷 ${describePriceRules(p['수량가격']).map(esc).join('<br>🏷 ')}</div>` : ''}
       ${p['설명'] ? `<div class="pdp-desc">${esc(p['설명'])}</div>` : ''}
       ${notes}
       <div id="pdp-opts">${optsHtml(p)}</div>
@@ -1000,6 +1089,7 @@ function pdpHtml(p) {
         </div>
       </div>
       <div class="pdp-total"><div class="pdp-total-label">총 금액</div><div class="pdp-total-val" id="pdp-total">${won(p['가격'])}</div></div>
+      <div class="pdp-save" id="pdp-save"></div>
       <div class="pdp-ship-note">배송비 ${won(SHIP_FEE)} 별도</div>
       <div class="pdp-actions">
         <button class="btn btn-gray"${buyDisabled} onclick="addToCart(false)">장바구니</button>
@@ -1044,9 +1134,13 @@ function chgQty(d) {
   const max = Number(curProd['재고']) || 1;
   curQty = Math.max(1, Math.min(max, curQty + d));
   document.getElementById('qty-disp').textContent = curQty;
-  const t = won(Number(curProd['가격']) * curQty);
+  const unit = Number(curProd['가격']);
+  const cost = calcQtyPrice(unit, curProd['수량가격'], curQty);
+  const t = won(cost);
   document.getElementById('pdp-total').textContent = t;
   const sb = document.getElementById('sb-total'); if (sb) sb.textContent = t;
+  const sv = document.getElementById('pdp-save');
+  if (sv) sv.textContent = unit * curQty > cost ? `수량 할인 ${won(unit * curQty - cost)} 적용` : '';
 }
 
 function copyLink() {
@@ -1094,10 +1188,12 @@ function updateCart() {
   el.textContent = count;
   count > 0 ? el.classList.add('show') : el.classList.remove('show');
 
-  const sub = cart.reduce((s, i) => s + i.price * i.qty, 0);
-  document.getElementById('c-sub').textContent = won(sub);
-  document.getElementById('c-ship').textContent = won(cart.length ? SHIP_FEE : 0);
-  document.getElementById('c-total').textContent = won(cart.length ? sub + SHIP_FEE : 0);
+  const pr = cartPricing();
+  document.getElementById('c-sub').textContent = won(pr.gross);
+  document.getElementById('c-disc-row').style.display = pr.discount > 0 ? '' : 'none';
+  document.getElementById('c-disc').textContent = '−' + won(pr.discount);
+  document.getElementById('c-ship').textContent = won(pr.ship);
+  document.getElementById('c-total').textContent = won(pr.total);
 
   const items = document.getElementById('cart-items');
   if (!cart.length) {
@@ -1135,7 +1231,7 @@ function goOrder() {
 
 /* ─── ORDER FORM ─── */
 function updateSummary() {
-  const sub = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const pr = cartPricing();
   document.getElementById('summary-items').innerHTML = cart.map(item => {
     const opts = Object.values(item.options || {}).join(' · ');
     return `<div class="os-item">
@@ -1143,8 +1239,10 @@ function updateSummary() {
       <div class="os-item-price">${won(item.price * item.qty)}</div>
     </div>`;
   }).join('');
+  document.getElementById('summary-disc-row').style.display = pr.discount > 0 ? '' : 'none';
+  document.getElementById('summary-disc').textContent = '−' + won(pr.discount);
   document.getElementById('summary-shipping').textContent = won(SHIP_FEE);
-  document.getElementById('summary-total').textContent = won(sub + SHIP_FEE);
+  document.getElementById('summary-total').textContent = won(pr.sub + SHIP_FEE);
 }
 
 function showStep(n) {
@@ -1204,13 +1302,14 @@ async function submitOrder() {
   if (!document.getElementById('c1').checked) { toast('개인정보 수집·이용에 동의해주세요'); return; }
   if (!document.getElementById('c2').checked) { toast('개인정보 제3자 제공에 동의해주세요'); return; }
 
-  const sub = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  if (!productsLoaded) { toast('상품 정보를 불러오는 중이에요. 잠시 후 다시 눌러주세요'); return; }
+  const pr = cartPricing();
   const payload = {
     action: 'order',
     store: STORE,
     orderer: { name: g('f-name'), phone: g('f-phone'), email: g('f-email') },
     delivery: { name: g('d-name'), phone: g('d-phone'), zipcode: g('d-zip'), address: g('d-addr1') + ' ' + g('d-addr2'), memo: g('d-memo') },
-    items: cart, subtotal: sub, shipping: SHIP_FEE, total: sub + SHIP_FEE,
+    items: cart, subtotal: pr.sub, discount: pr.discount, shipping: SHIP_FEE, total: pr.sub + SHIP_FEE,
     depositor: g('f-deposit')
   };
 
@@ -1223,6 +1322,9 @@ async function submitOrder() {
     if (d.success) {
       showComplete(payload, d.orderCode);
       cart = []; updateCart();
+    } else if (d.code === 'PRICE_CHANGED') {
+      toast(d.message || '가격이 변경되었어요. 금액을 확인해주세요');
+      await refreshProducts();
     } else { toast('오류가 발생했습니다. 다시 시도해주세요.'); }
   } catch (e) { toast('네트워크 오류. 잠시 후 다시 시도해주세요.'); }
   finally { btn.textContent = '주문 완료'; btn.disabled = false; }
